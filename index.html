@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Game Labirin</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Press Start 2P', cursive;
+            overflow: hidden;
+            touch-action: none; /* Disable pinch-to-zoom */
+        }
+        .touch-controls {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            gap: 10px;
+            width: 180px;
+            height: 180px;
+            margin-top: 20px;
+        }
+        .touch-btn {
+            background-color: #4a5568;
+            border: 2px solid #718096;
+            color: white;
+            font-size: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            cursor: pointer;
+            user-select: none;
+        }
+        .touch-btn:active {
+            background-color: #2d3748;
+        }
+        #btn-up { grid-column: 2; grid-row: 1; }
+        #btn-left { grid-column: 1; grid-row: 2; }
+        #btn-right { grid-column: 3; grid-row: 2; }
+        #btn-down { grid-column: 2; grid-row: 3; }
+    </style>
+</head>
+<body class="bg-gray-900 text-white flex flex-col items-center justify-center min-h-screen p-4">
+
+    <div class="w-full max-w-4xl text-center">
+        <h1 class="text-3xl md:text-4xl mb-2 text-yellow-400">GAME LABIRIN</h1>
+        <p id="levelDisplay" class="text-xl mb-4">Level: 1 / 19</p>
+    </div>
+
+    <canvas id="mazeCanvas" class="bg-gray-800 border-4 border-cyan-400 rounded-lg shadow-2xl shadow-cyan-500/50"></canvas>
+    
+    <p class="mt-4 text-sm md:text-base">Gunakan <kbd class="px-2 py-1.5 text-xs font-semibold text-gray-800 bg-gray-100 border border-gray-200 rounded-lg">W</kbd> <kbd class="px-2 py-1.5 text-xs font-semibold text-gray-800 bg-gray-100 border border-gray-200 rounded-lg">A</kbd> <kbd class="px-2 py-1.5 text-xs font-semibold text-gray-800 bg-gray-100 border border-gray-200 rounded-lg">S</kbd> <kbd class="px-2 py-1.5 text-xs font-semibold text-gray-800 bg-gray-100 border border-gray-200 rounded-lg">D</kbd> atau kontrol di bawah untuk bergerak.</p>
+
+    <!-- Kontrol Sentuh -->
+    <div class="touch-controls">
+        <div id="btn-up" class="touch-btn">▲</div>
+        <div id="btn-left" class="touch-btn">◀</div>
+        <div id="btn-right" class="touch-btn">▶</div>
+        <div id="btn-down" class="touch-btn">▼</div>
+    </div>
+
+    <!-- Pesan Kemenangan -->
+    <div id="winMessage" class="hidden fixed inset-0 bg-black bg-opacity-75 flex flex-col items-center justify-center text-center p-4 z-50">
+        <h2 class="text-5xl text-green-400 mb-4 animate-pulse">SELAMAT!</h2>
+        <p class="text-2xl mb-8">Anda telah menyelesaikan semua level!</p>
+        <button id="playAgainBtn" class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg text-xl">
+            Main Lagi
+        </button>
+    </div>
+
+    <script>
+        // --- Setup Canvas ---
+        const canvas = document.getElementById('mazeCanvas');
+        const ctx = canvas.getContext('2d');
+        const levelDisplay = document.getElementById('levelDisplay');
+        const winMessage = document.getElementById('winMessage');
+        const playAgainBtn = document.getElementById('playAgainBtn');
+
+        // --- Konfigurasi Game ---
+        let tileSize = 20; // Ukuran setiap kotak
+        let player = { x: 0, y: 0, color: '#facc15' }; // Posisi dan warna pemain
+        let exit = { x: 0, y: 0, color: '#4ade80' }; // Warna pintu keluar
+        let wallColor = '#3b82f6'; // Warna dinding
+        let pathColor = '#1f2937'; // Warna jalan
+        let currentLevel = 0;
+
+        // --- Data Labirin (19 Level) ---
+        // 0 = Jalan, 1 = Dinding, 2 = Pemain, 3 = Keluar
+        const mazes = [
+            // Level 1
+            [
+                [1, 1, 1, 1, 1],
+                [1, 2, 0, 0, 1],
+                [1, 1, 1, 0, 1],
+                [1, 0, 0, 3, 1],
+                [1, 1, 1, 1, 1],
+            ],
+            // Level 2
+            [
+                [1, 1, 1, 1, 1, 1, 1],
+                [1, 2, 0, 1, 0, 0, 1],
+                [1, 0, 1, 1, 0, 1, 1],
+                [1, 0, 0, 0, 0, 3, 1],
+                [1, 1, 1, 1, 1, 1, 1],
+            ],
+            // Level 3
+            [
+                [1, 1, 1, 1, 1, 1, 1],
+                [1, 3, 0, 0, 1, 0, 1],
+                [1, 1, 1, 0, 1, 0, 1],
+                [1, 0, 0, 0, 0, 0, 1],
+                [1, 0, 1, 1, 1, 1, 1],
+                [1, 2, 0, 0, 0, 0, 1],
+                [1, 1, 1, 1, 1, 1, 1],
+            ],
+            // Level 4
+            [
+                [1, 2, 1, 1, 1, 1, 1],
+                [1, 0, 1, 0, 0, 0, 1],
+                [1, 0, 0, 0, 1, 0, 1],
+                [1, 1, 1, 0, 1, 0, 1],
+                [1, 0, 0, 0, 1, 0, 1],
+                [1, 0, 1, 0, 0, 0, 1],
+                [1, 1, 1, 1, 1, 3, 1],
+            ],
+            // Level 5
+            [
+                [1, 1, 1, 1, 1, 1, 1, 1, 1],
+                [1, 2, 0, 0, 1, 0, 0, 0, 1],
+                [1, 1, 1, 0, 1, 0, 1, 0, 1],
+                [1, 0, 0, 0, 1, 0, 1, 0, 1],
+                [1, 0, 1, 1, 1, 1, 1, 0, 1],
+                [1, 0, 0, 0, 0, 0, 0, 0, 1],
+                [1, 1, 1, 1, 1, 1, 1, 3, 1],
+            ],
+            // Level 6
+            [
+                [1, 1, 1, 1, 1, 1, 1, 1, 1],
+                [1, 0, 0, 0, 0, 1, 3, 0, 1],
+                [1, 0, 1, 1, 0, 1, 1, 0, 1],
+                [1, 0, 1, 0, 0, 0, 0, 0, 1],
+                [1, 0, 1, 0, 1, 1, 1, 1, 1],
+                [1, 0, 0, 0, 1, 2, 0, 0, 1],
+                [1, 1, 1, 1, 1, 1, 1, 1, 1],
+            ],
+            // Level 7
+            [
+                [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+                [1, 2, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+                [1, 1, 1, 1, 0, 1, 0, 1, 1, 1, 1],
+                [1, 0, 0, 0, 0, 1, 0, 0, 0, 3, 1],
+                [1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+                [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+                [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+            ],
+            // Level 8
+            [
+                [1, 1, 1, 1, 1, 1, 1],
+                [1, 2, 0, 1, 0, 3, 1],
+                [1, 0, 1, 1, 1, 0, 1],
+                [1, 0, 0, 1, 0, 0, 1],
+                [1, 1, 0, 1, 0, 1, 1],
+                [1, 0, 0, 0, 0, 0, 1],
+                [1, 1, 1, 1, 1, 1, 1],
+            ],
+            // Level 9
+            [
+                [1, 1, 1, 1, 1, 1, 1, 1, 1],
+                [1, 2, 0, 0, 0, 0, 0, 0, 1],
+                [1, 1, 1, 0, 1, 1, 1, 0, 1],
+                [1, 0, 0, 0, 1, 3, 1, 0, 1],
+                [1, 0, 1, 1, 1, 0, 1, 0, 1],
+                [1, 0, 0, 0, 0, 0, 1, 0, 1],
+                [1, 1, 1, 1, 1, 1, 1, 1, 1],
+            ],
+            // Level 10
+            [
+                [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+                [1, 2, 0, 0, 1, 0, 0, 0, 3, 1],
+                [1, 1, 1, 0, 1, 0, 1, 1, 1, 1],
+                [1, 0, 0, 0, 1, 0, 1, 0, 0, 1],
+                [1, 0, 1, 1, 1, 1, 1, 0, 1, 1],
+                [1, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+                [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+            ],
+            // Level 11
+            [
+                [1, 1, 1, 1, 1, 1, 1, 1, 1],
+                [1, 2, 1, 0, 0, 0, 1, 3, 1],
+                [1, 0, 1, 0, 1, 0, 1, 0, 1],
+                [1, 0, 0, 0, 1, 0, 0, 0, 1],
+                [1, 1, 1, 1, 1, 1, 1, 1, 1],
+            ],
+            // Level 12
+            [
+                [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+                [1, 2, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+                [1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1],
+                [1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1],
+                [1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1],
+                [1, 0, 0, 0, 0, 0, 0, 0, 0, 3, 1],
+                [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+            ],
+            // Level 13
+            [
+                [1, 1, 1, 1, 1, 1, 1],
+                [1, 2, 0, 0, 0, 0, 1],
+                [1, 0, 1, 1, 1, 0, 1],
+                [1, 0, 1, 3, 1, 0, 1],
+                [1, 0, 1, 1, 1, 0, 1],
+                [1, 0, 0, 0, 0, 0, 1],
+                [1, 1, 1, 1, 1, 1, 1],
+            ],
+            // Level 14
+            [
+                [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+                [1, 2, 0, 1, 0, 0, 0, 1, 0, 1],
+                [1, 1, 0, 1, 0, 1, 0, 1, 0, 1],
+                [1, 0, 0, 1, 0, 1, 0, 0, 0, 1],
+                [1, 0, 1, 1, 1, 1, 1, 1, 0, 1],
+                [1, 0, 0, 0, 0, 0, 0, 1, 0, 1],
+                [1, 1, 1, 1, 1, 1, 0, 1, 3, 1],
+                [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+            ],
+            // Level 15
+            [
+                [1, 1, 1, 1, 1, 1, 1, 1, 1],
+                [1, 3, 0, 0, 1, 0, 0, 2, 1],
+                [1, 1, 1, 0, 1, 0, 1, 1, 1],
+                [1, 0, 0, 0, 1, 0, 0, 0, 1],
+                [1, 0, 1, 1, 1, 1, 1, 0, 1],
+                [1, 0, 0, 0, 0, 0, 0, 0, 1],
+                [1, 1, 1, 1, 1, 1, 1, 1, 1],
+            ],
+            // Level 16
+            [
+                [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+                [1, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 3, 1],
+                [1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1, 0, 1],
+                [1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1],
+                [1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1],
+                [1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1],
+                [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+            ],
+            // Level 17
+            [
+                [1, 1, 1, 1, 1, 1, 1, 1, 1],
+                [1, 2, 0, 0, 0, 1, 0, 0, 1],
+                [1, 1, 1, 1, 0, 1, 0, 1, 1],
+                [1, 0, 0, 0, 0, 1, 0, 1, 1],
+                [1, 0, 1, 1, 1, 1, 0, 1, 1],
+                [1, 0, 0, 3, 0, 0, 0, 0, 1],
+                [1, 1, 1, 1, 1, 1, 1, 1, 1],
+            ],
+            // Level 18
+            [
+                [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+                [1, 2, 0, 1, 0, 0, 0, 0, 0, 0, 1],
+                [1, 0, 0, 1, 0, 1, 1, 1, 1, 0, 1],
+                [1, 1, 0, 1, 0, 1, 3, 0, 1, 0, 1],
+                [1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1],
+                [1, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1],
+                [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+                [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+            ],
+            // Level 19
+            [
+                [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+                [1, 2, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1],
+                [1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1],
+                [1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+                [1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1],
+                [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 1],
+                [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+            ]
+        ];
+        
+        let currentMaze = [];
+
+        // --- Fungsi Utama ---
+        function loadMaze(level) {
+            currentMaze = mazes[level];
+            const mazeHeight = currentMaze.length;
+            const mazeWidth = currentMaze[0].length;
+            
+            // Atur ukuran tileSize agar pas di layar, terutama di mobile
+            const maxCanvasWidth = window.innerWidth * 0.9;
+            const maxCanvasHeight = window.innerHeight * 0.5;
+            tileSize = Math.floor(Math.min(maxCanvasWidth / mazeWidth, maxCanvasHeight / mazeHeight));
+            
+            canvas.height = mazeHeight * tileSize;
+            canvas.width = mazeWidth * tileSize;
+
+            // Cari posisi pemain (2) dan keluar (3)
+            for (let y = 0; y < mazeHeight; y++) {
+                for (let x = 0; x < mazeWidth; x++) {
+                    if (currentMaze[y][x] === 2) {
+                        player.x = x;
+                        player.y = y;
+                    } else if (currentMaze[y][x] === 3) {
+                        exit.x = x;
+                        exit.y = y;
+                    }
+                }
+            }
+            updateLevelDisplay();
+            drawMaze();
+        }
+
+        function drawMaze() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            for (let y = 0; y < currentMaze.length; y++) {
+                for (let x = 0; x < currentMaze[y].length; x++) {
+                    // Gambar Jalan
+                    ctx.fillStyle = pathColor;
+                    ctx.fillRect(x * tileSize, y * tileSize, tileSize, tileSize);
+                    
+                    if (currentMaze[y][x] === 1) { // Dinding
+                        ctx.fillStyle = wallColor;
+                        ctx.fillRect(x * tileSize, y * tileSize, tileSize, tileSize);
+                    } else if (currentMaze[y][x] === 3) { // Keluar
+                        ctx.fillStyle = exit.color;
+                        ctx.beginPath();
+                        ctx.arc(x * tileSize + tileSize / 2, y * tileSize + tileSize / 2, tileSize / 2.5, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            }
+            drawPlayer();
+        }
+
+        function drawPlayer() {
+            ctx.fillStyle = player.color;
+            ctx.beginPath();
+            ctx.arc(player.x * tileSize + tileSize / 2, player.y * tileSize + tileSize / 2, tileSize / 3, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function movePlayer(dx, dy) {
+            const newX = player.x + dx;
+            const newY = player.y + dy;
+
+            // Cek Batas & Tembok
+            if (newY >= 0 && newY < currentMaze.length &&
+                newX >= 0 && newX < currentMaze[newY].length &&
+                currentMaze[newY][newX] !== 1) {
+                
+                player.x = newX;
+                player.y = newY;
+                
+                drawMaze();
+                checkWinCondition();
+            }
+        }
+
+        function checkWinCondition() {
+            if (player.x === exit.x && player.y === exit.y) {
+                currentLevel++;
+                if (currentLevel < mazes.length) {
+                    setTimeout(() => loadMaze(currentLevel), 200);
+                } else {
+                    winMessage.classList.remove('hidden');
+                }
+            }
+        }
+        
+        function updateLevelDisplay() {
+             levelDisplay.textContent = `Level: ${currentLevel + 1} / ${mazes.length}`;
+        }
+
+        // --- Kontrol ---
+        document.addEventListener('keydown', (e) => {
+            switch (e.key.toLowerCase()) {
+                case 'w':
+                case 'arrowup':
+                    movePlayer(0, -1);
+                    break;
+                case 's':
+                case 'arrowdown':
+                    movePlayer(0, 1);
+                    break;
+                case 'a':
+                case 'arrowleft':
+                    movePlayer(-1, 0);
+                    break;
+                case 'd':
+                case 'arrowright':
+                    movePlayer(1, 0);
+                    break;
+            }
+        });
+
+        // Kontrol Sentuh
+        document.getElementById('btn-up').addEventListener('click', () => movePlayer(0, -1));
+        document.getElementById('btn-down').addEventListener('click', () => movePlayer(0, 1));
+        document.getElementById('btn-left').addEventListener('click', () => movePlayer(-1, 0));
+        document.getElementById('btn-right').addEventListener('click', () => movePlayer(1, 0));
+
+        playAgainBtn.addEventListener('click', () => {
+            currentLevel = 0;
+            winMessage.classList.add('hidden');
+            loadMaze(currentLevel);
+        });
+        
+        // --- Mulai Game ---
+        window.addEventListener('resize', () => loadMaze(currentLevel));
+        loadMaze(currentLevel);
+    </script>
+</body>
+</html>
